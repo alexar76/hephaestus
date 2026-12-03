@@ -87,6 +87,13 @@ export function planCounterparty(input: CounterpartyInput, catalog: Capability[]
     }
     check.status = 'planned';
     check.capabilityKey = chosen.key;
+    // SYMMARTYS 0.6.0 names a register number `company_number` (an AIMarket hub's safety gate
+    // reads nine digits under `number` as an SSN). Send the name the chosen offer declares.
+    const declared = chosen.inputSchema.properties;
+    if ('number' in values && record(declared) && 'company_number' in declared) {
+      const { number, ...rest } = values;
+      check.input = { ...rest, company_number: number };
+    }
   }
 
   const identityInput: Record<string, unknown> = clean.country
@@ -342,7 +349,7 @@ function reportFacts(check: CounterpartyCheck, facts: Record<string, unknown>): 
     if (isSearch || rows.length > 1) {
       add('matched_candidates', rows.length);
       for (const candidate of rows) {
-        const parts = [candidate.legal_name ?? candidate.name, candidate.lei ?? candidate.number ?? candidate.registered_as,
+        const parts = [candidate.legal_name ?? candidate.name, candidate.lei ?? candidate.company_number ?? candidate.number ?? candidate.registered_as,
           candidate.entity_status ?? candidate.status, candidate.registration_status]
           .map(displayValue).filter((value): value is string => value !== undefined);
         if (parts.length) out.push({ key: 'candidate', value: parts.join(' · ') });
@@ -350,7 +357,7 @@ function reportFacts(check: CounterpartyCheck, facts: Record<string, unknown>): 
     } else if (rows.length === 1) {
       const row = rows[0]!;
       add('legal_name', row.legal_name ?? row.name);
-      add('registration_number', row.number ?? row.registered_as);
+      add('registration_number', row.company_number ?? row.number ?? row.registered_as);
       add('lei', row.lei);
       add('entity_status', row.entity_status ?? row.status);
       add('registration_status', row.registration_status);

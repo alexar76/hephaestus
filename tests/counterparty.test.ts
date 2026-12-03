@@ -66,6 +66,26 @@ describe('counterparty planning', () => {
     expect(conversion.request.nodes.find((node) => node.id === 'wallet')?.input).toEqual({ address: 'wallet-1' });
   });
 
+  it('sends a register number as company_number to an offer that declares it, and reads it back', () => {
+    const current = catalogFromManifest({ tools: [
+      capability('company.lookup', {
+        country: { type: 'string', enum: ['NO', 'FR'] }, company_number: { type: 'string' },
+        number: { type: 'string' }, name: { type: 'string' },
+      }),
+      capability('sanctions.screen', { name: { type: 'string' } }),
+    ] }).capabilities;
+    const plan = planCounterparty({ legalName: 'Equinor ASA', country: 'NO', registrationNumber: '923609016' }, current);
+    expect(plan.checks[0]?.input).toEqual({ country: 'NO', company_number: '923609016' });
+    const conversion = toPipelineRequest(plan.blueprint!, current);
+    if (!conversion.ok) throw new Error(conversion.errors.join('; '));
+    expect(conversion.request.nodes.find((node) => node.id === 'identity')?.input).toEqual({ country: 'NO', company_number: '923609016' });
+    const base = run();
+    const answered: CounterpartyRun = { ...base, step_results: { ...base.step_results,
+      identity: { result: { found: true, companies: [{ company_number: '923609016', name: 'EQUINOR ASA', status: 'active' }], evidence: source() }, receipt: signedReceipt } } };
+    const report = buildCounterpartyReport(planCounterparty({ legalName: 'Equinor ASA', country: 'NO', registrationNumber: '923609016' }, current), answered, NOW);
+    expect(JSON.stringify(report)).toContain('923609016');
+  });
+
   it('uses an explicit LEI and keeps both a supplied national registration and LEI', () => {
     const exact = planCounterparty({ legalName: 'Example AS', lei: 'LEI-1' }, catalog);
     expect(exact.checks[0]?.capabilityId).toBe('symmartys.lei.lookup@v1');
